@@ -327,6 +327,7 @@ function useChapter(version, book, ch) {
   useEffect(() => {
     let live = true;
     set({});
+    if (!version) return;
     api(`/bible/${version}/${book}/${ch}`)
       .then((j) => live && set(j))
       .catch((e) => live && set({ error: e.message }));
@@ -335,6 +336,71 @@ function useChapter(version, book, ch) {
     };
   }, [version, book, ch]);
   return s;
+}
+
+function Verse({ v, d, current, versions, data, sel, setSel, toggle }) {
+  const [alt, setAlt] = useState(null);
+  const [choosing, setChoosing] = useState(false);
+  const other = useChapter(alt, d.book, d.ch);
+  const found = other.verses?.find((x) => x.verse === v.verse);
+  const text = !alt ? v.text : found?.text;
+  const k = `${d.book}.${d.ch}.${v.verse}`;
+  const name = versions.find((x) => x.id === alt)?.name;
+  return (
+    <div>
+      <p
+        dir="auto"
+        tabIndex="0"
+        className={data.marks[k] ? "marked" : ""}
+        onClick={() => setSel(sel === v.verse ? null : v.verse)}
+        onKeyDown={(e) => e.key === "Enter" && setSel(v.verse)}
+      >
+        <sup>{v.verse}</sup>{" "}
+        {text ||
+          other.error ||
+          (other.verses
+            ? "This verse is not available in that version."
+            : "Loading…")}
+        {data.favs[k] && " ♥"}
+        {data.bookmarks[k] && " 🔖"}
+      </p>
+      {sel === v.verse && text && (
+        <span className="tools">
+          {[
+            ["marks", "Highlight"],
+            ["favs", "Favourite"],
+            ["bookmarks", "Bookmark"],
+          ].map(([s, t]) => (
+            <button key={s} onClick={() => toggle(s, { verse: v.verse, text })}>
+              {data[s][k] ? "Remove " + t.toLowerCase() : t}
+            </button>
+          ))}
+        </span>
+      )}
+      <button
+        className="switch"
+        aria-expanded={choosing}
+        onClick={() => setChoosing(!choosing)}
+      >
+        {name || "Language and version"} ▾
+      </button>
+      {alt && (
+        <button
+          className="switch"
+          onClick={() => {
+            setAlt(null);
+            setChoosing(false);
+          }}
+        >
+          Reset
+        </button>
+      )}
+      {alt && other.copyright && <small> {other.copyright}</small>}
+      {choosing && (
+        <Picker versions={versions} value={alt || current} onChange={setAlt} />
+      )}
+    </div>
+  );
 }
 
 function Reader({ d, version: preferred, versions, data, put, go }) {
@@ -368,37 +434,20 @@ function Reader({ d, version: preferred, versions, data, put, go }) {
       </blockquote>
       {chapter.error && <p className="error">{chapter.error}</p>}
       {!chapter.verses && !chapter.error && <p>Loading chapter…</p>}
-      <article dir="auto">
-        {chapter.verses?.map((v) => {
-          const k = `${d.book}.${d.ch}.${v.verse}`;
-          return (
-            <div key={v.verse}>
-              <p
-                tabIndex="0"
-                className={data.marks[k] ? "marked" : ""}
-                onClick={() => setSel(sel === v.verse ? null : v.verse)}
-                onKeyDown={(e) => e.key === "Enter" && setSel(v.verse)}
-              >
-                <sup>{v.verse}</sup> {v.text}
-                {data.favs[k] && " ♥"}
-                {data.bookmarks[k] && " 🔖"}
-              </p>
-              {sel === v.verse && (
-                <span className="tools">
-                  {[
-                    ["marks", "Highlight"],
-                    ["favs", "Favourite"],
-                    ["bookmarks", "Bookmark"],
-                  ].map(([s, t]) => (
-                    <button key={s} onClick={() => toggle(s, v)}>
-                      {data[s][k] ? "Remove " + t.toLowerCase() : t}
-                    </button>
-                  ))}
-                </span>
-              )}
-            </div>
-          );
-        })}
+      <article>
+        {chapter.verses?.map((v) => (
+          <Verse
+            key={v.verse}
+            v={v}
+            d={d}
+            current={version}
+            versions={versions}
+            data={data}
+            sel={sel}
+            setSel={setSel}
+            toggle={toggle}
+          />
+        ))}
       </article>
       {chapter.copyright && <small>{chapter.copyright}</small>}
       <Picker versions={versions} value={version} onChange={setVersion} />
